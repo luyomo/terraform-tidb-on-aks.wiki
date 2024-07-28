@@ -192,15 +192,15 @@ workstation$ more tidbNGMonitoring.yaml
 apiVersion: pingcap.com/v1alpha1
 kind: TidbNGMonitoring
 metadata:
-  name: jaytest001
+  name: tidb-on-aks-demo
 spec:
   clusters:
-  - name: jaytest001
+  - name: tidb-on-aks-demo
     namespace: tidb-cluster
   ngMonitoring:
     requests:
       storage: 10Gi
-    version: v7.1.1
+    version: v8.1.0
     # storageClassName: default
     baseImage: pingcap/ng-monitoring
 
