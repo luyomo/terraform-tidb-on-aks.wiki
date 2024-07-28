@@ -1,4 +1,4 @@
-* ENV
+* Service Principal Preparation
   + Create APP Registration
     Please refer to [[https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/guides/service_principal_client_secret][APP Registration Creation]] to create the application registration for terrafrom user.
     #+BEGIN_SRC
@@ -17,7 +17,6 @@ The output includes credentials that you must protect. Be sure that you do not i
   + Login using service principal
     #+BEGIN_SRC
 az login --service-principal -u 11111111-1111-1111-1111-111111111111 -p 333333333333333333333333333.333333333333 --tenant 44444444-4444-4444-4444-444444444444 
-az login --service-principal -u 76f7b8f5-208e-4a71-a409-75ce061d13b7 -p Bon8Q~t8sRgpBuYkz0UMv0nYV3pnoelRyYLdscHq --tenant 6c865c34-8ff8-4792-bbca-8c9d15efb29d 
     #+END_SRC
   + Set Terraform login info
     #+BEGIN_SRC
@@ -28,7 +27,7 @@ az login --service-principal -u 76f7b8f5-208e-4a71-a409-75ce061d13b7 -p Bon8Q~t8
     #+END_SRC
 
 * Install
-** TODO TiDB Deployment on AKS
+** TiDB Deployment on AKS
    + Download terraform source code
      #+BEGIN_SRC
 $ git clone git@github.com:luyomo/terraform-tidb-on-aks.git
@@ -66,7 +65,7 @@ kube-public       Active   33m
 kube-system       Active   33m
 tidb-admin        Active   31m
 tidb-cluster      Active   31m
-tidb-on-aks:example/tidb-on-aks$ more sc.yaml 
+tidb-on-aks:example/tidb-on-aks$ more conf/sc.yaml 
 allowVolumeExpansion: true
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
@@ -187,6 +186,81 @@ statefulset.apps/tidb-on-aks-demo-tikv   3/3     2m56s
 
      #+END_SRC
 ** TODO DashBoard
+* NGMonitoring deployment
+  #+BEGIN_SRC
+workstation$ more tidbNGMonitoring.yaml
+apiVersion: pingcap.com/v1alpha1
+kind: TidbNGMonitoring
+metadata:
+  name: jaytest001
+spec:
+  clusters:
+  - name: jaytest001
+    namespace: tidb-cluster
+  ngMonitoring:
+    requests:
+      storage: 10Gi
+    version: v7.1.1
+    # storageClassName: default
+    baseImage: pingcap/ng-monitoring
+
+workstation$ kubectl apply -f tidbNGMonitoring.yaml
+workstation$ kubectl get TidbNGMonitoring -n tidb-cluster 
+NAME         AGE
+jaytest001   5h50m
+
+workstation$ kubectl get pod jaytest001-ng-monitoring-0 -n tidb-cluster 
+NAME                         READY   STATUS    RESTARTS   AGE
+jaytest001-ng-monitoring-0   1/1     Running   0          5h51m
+  #+END_SRC
+
+* Dashboard
+** Dashboard deployment
+    #+BEGIN_SRC
+ workstation$ wget https://raw.githubusercontent.com/pingcap/tidb-operator/v1.6.0/examples/basic/tidb-dashboard.yaml
+ workstation$ diff conf/tidb-dashboard.yaml <(curl https://raw.githubusercontent.com/pingcap/tidb-operator/v1.6.0/examples/basic/tidb-dashboard.yaml)
+ 4c4
+ <   name: tidb-on-aks-demo
+ ---
+ >   name: basic
+ 12c12
+ <     - name: tidb-on-aks-demo
+ ---
+ >     - name: basic
+ workstation$ kubectl apply -f tidb-dashboard.yaml -n tidb-cluster
+ workstation$ kubectl get TidbDashboard -n tidb-cluster 
+ NAME         AGE
+ jaytest001   7h15m
+ workstation$ kubectl get pod tidb-on-aks-demo-tidb-dashboard-0 -n tidb-cluster 
+ NAME                                READY   STATUS    RESTARTS   AGE
+ tidb-on-aks-demo-tidb-dashboard-0   1/1     Running   0          7h16m
+    #+END_SRC
+** NLB
+   #+BEGIN_SRC
+workstation$ more conf/nlb-dashboard.yaml 
+apiVersion: v1
+kind: Service
+metadata:
+  name: public-svc
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 12333
+    targetPort: 12333
+  selector:
+    app.kubernetes.io/component: tidb-dashboard
+    app.kubernetes.io/instance: tidb-on-aks-demo
+    app.kubernetes.io/managed-by: tidb-operator
+    app.kubernetes.io/name: tidb-dashboard
+workstation$ kubectl apply -f nlb-dashboard.yaml -n tidb-cluster
+workstation$ kubectl get service -n tidb-cluster 
+NAME                                TYPE           CLUSTER-IP     EXTERNAL-IP      PORT(S)                          AGE
+... ...
+dashboard-svc                       LoadBalancer   10.0.95.126    172.171.48.92    12333:30187/TCP                  6h37m
+
+   #+END_SRC
+** Web Access
+   Access: http://172.171.48.92:12333
 ** TODO Grafana
 * TODO Backup & Restore
 * Upgrade
@@ -202,3 +276,16 @@ statefulset.apps/tidb-on-aks-demo-tikv   3/3     2m56s
 ** TODO HTAP
 * Troubleshooting
 ** TODO Diag gather
+* Reference
+** wiki removal
+   #+BEGIN_SRC
+$ git clone git@github.com:ACCOUNT/REPO.wiki.git
+$ cd REPO.wiki
+$ git checkout --orphan empty
+$ git rm --cached -r .
+$ git commit --allow-empty -m 'wiki deleted'
+$ git push origin empty:master --force
+$ # Warning! This recipe allows to really destroy all data (on any repo) on GitHub, except for what may be still cached somewhere. My test shows that even
+
+$ git clone --mirror git@github.com:ACCOUNT/REPO.wiki.git
+   #+END_SRC
