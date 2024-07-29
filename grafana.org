@@ -1,0 +1,53 @@
+* Grafana
+** Service Install
+#+BEGIN_SRC
+tidb-on-aks:example/tidb-on-aks$ diff conf/tidb-monitor.yaml <(curl https://raw.githubusercontent.com/pingcap/tidb-operator/v1.6.0/examples/basic/tidb-monitor.yaml)
+<   name: tidb-on-aks-demo
+---
+>   name: basic
+8c8
+<   - name: tidb-on-aks-demo
+---
+>   - name: basic
+
+tidb-on-aks:example/tidb-on-aks$ kubectl apply -f conf/tidb-monitor.yaml -n tidb-cluster
+tidbmonitor.pingcap.com/tidb-on-aks-demo created
+
+tidb-on-aks:example/tidb-on-aks$ kubectl get TidbMonitor -n tidb-cluster 
+NAME               AGE
+tidb-on-aks-demo   24s
+tidb-on-aks:example/tidb-on-aks$ kubectl get pod tidb-on-aks-demo-monitor-0 -n tidb-cluster 
+NAME                         READY   STATUS    RESTARTS   AGE
+tidb-on-aks-demo-monitor-0   4/4     Running   0          82s
+
+#+END_SRC
+
+** NLB
+   #+BEGIN_SRC
+tidb-on-aks:example/tidb-on-aks$ more conf/nlb-grafana.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-svc
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 3000
+    targetPort: 3000
+  selector:
+    app.kubernetes.io/component: monitor
+    app.kubernetes.io/instance: tidb-on-aks-demo
+    app.kubernetes.io/name: tidb-cluster
+
+tidb-on-aks:example/tidb-on-aks$ kubectl apply -f conf/nlb-grafana.yaml -n tidb-cluster
+service/grafana-svc created
+
+tidb-on-aks:example/tidb-on-aks$ kubectl get service grafana-svc -n tidb-cluster 
+kubectl get service grafana-svc -n tidb-cluster 
+NAME          TYPE           CLUSTER-IP   EXTERNAL-IP       PORT(S)          AGE
+grafana-svc   LoadBalancer   10.0.1.110   135.237.106.207   3000:31873/TCP   31s
+   #+END_SRC
+** Web Access
+   http://135.237.106.207:3000
+
+ 

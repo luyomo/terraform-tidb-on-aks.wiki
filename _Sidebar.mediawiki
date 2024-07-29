@@ -2,5 +2,6 @@
 * [[Home | TiDB on AKS(Terraform) Wiki]]
 * [[env | Terraform ENV Setup ]]
 * '''Deployment'''
-** [[cluster | Cluster Deployment ]]
-** [[ dashboard | Dashboard  ]]
+** [[ cluster | Cluster Deployment ]]
+** [[ grafana | Grafana Deployment ]]
+** [[ dashboard | Dashboard Deployment ]]

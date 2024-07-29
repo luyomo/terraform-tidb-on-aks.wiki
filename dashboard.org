@@ -17,19 +17,18 @@
      # storageClassName: default
      baseImage: pingcap/ng-monitoring
 
- workstation$ kubectl apply -f tidbNGMonitoring.yaml
+ workstation$ kubectl apply -f conf/tidbNGMonitoring.yaml -n tidb-cluster
  workstation$ kubectl get TidbNGMonitoring -n tidb-cluster 
  NAME         AGE
  jaytest001   5h50m
 
- workstation$ kubectl get pod jaytest001-ng-monitoring-0 -n tidb-cluster 
+ workstation$ kubectl get pods tidb-on-aks-demo-ng-monitoring-0 -n tidb-cluster 
  NAME                         READY   STATUS    RESTARTS   AGE
  jaytest001-ng-monitoring-0   1/1     Running   0          5h51m
    #+END_SRC
 
 ** Dashboard deployment
     #+BEGIN_SRC
- workstation$ wget https://raw.githubusercontent.com/pingcap/tidb-operator/v1.6.0/examples/basic/tidb-dashboard.yaml
  workstation$ diff conf/tidb-dashboard.yaml <(curl https://raw.githubusercontent.com/pingcap/tidb-operator/v1.6.0/examples/basic/tidb-dashboard.yaml)
  4c4
  <   name: tidb-on-aks-demo
@@ -39,7 +38,7 @@
  <     - name: tidb-on-aks-demo
  ---
  >     - name: basic
- workstation$ kubectl apply -f tidb-dashboard.yaml -n tidb-cluster
+ workstation$ kubectl apply -f conf/tidb-dashboard.yaml -n tidb-cluster
  workstation$ kubectl get TidbDashboard -n tidb-cluster 
  NAME         AGE
  jaytest001   7h15m
@@ -64,7 +63,7 @@ spec:
     app.kubernetes.io/instance: tidb-on-aks-demo
     app.kubernetes.io/managed-by: tidb-operator
     app.kubernetes.io/name: tidb-dashboard
-workstation$ kubectl apply -f nlb-dashboard.yaml -n tidb-cluster
+workstation$ kubectl apply -f conf/nlb-dashboard.yaml -n tidb-cluster
 workstation$ kubectl get service -n tidb-cluster 
 NAME                                TYPE           CLUSTER-IP     EXTERNAL-IP      PORT(S)                          AGE
 ... ...
