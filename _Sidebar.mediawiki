@@ -1,4 +1,6 @@
 '''Content'''
 * [[Home | TiDB on AKS(Terraform) Wiki]]
 * [[env | Terraform ENV Setup ]]
-* [[cluster | Cluster Deployment]]
+* '''Deployment'''
+** [[cluster | Cluster Deployment ]]
+** [[ dashboard | Dashboard  ]]
