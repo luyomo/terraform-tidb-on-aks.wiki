@@ -5,3 +5,6 @@
 ** [[ cluster | Cluster Deployment ]]
 ** [[ grafana | Grafana Deployment ]]
 ** [[ dashboard | Dashboard Deployment ]]
+** [[ ingress | Ingress Explose ]]
+* '''Troubleshooting'''
+** [[ diag | Diag Gather ]]

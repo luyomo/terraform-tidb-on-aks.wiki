@@ -1,0 +1,186 @@
+* Introduction
+In modern cloud environments, managing and exposing multiple services efficiently is crucial. If you're using Azure Kubernetes Service (AKS) and want to expose various endpoints like TiDB's diagnostic API, Grafana, Kubernetes Dashboard, and Kibana, leveraging an Ingress Controller is an optimal solution. In this guide, we'll walk through the steps to set up an Application Gateway Ingress Controller (AGIC) on AKS, allowing you to securely expose and manage these endpoints.
+
+* Prerequisites
+Before we dive into the steps, ensure that you have the following prerequisites:
+
+1. Azure CLI installed and configured.
+2. Azure subscription with sufficient permissions.
+3. Basic understanding of Kubernetes and AKS.
+4. AKS Cluster with a proper network setup (VNet, subnet).
+5. Application Gateway deployed or the ability to create one.
+
+** Step 1: Create an public IP
+   The first step is to create an Public IP, which will be attached to application gateway. You can do this via the Azure portal or using the Azure CLI.
+   #+BEGIN_SRC
+$ az network public-ip create --resource-group RG_APGW_IP --sku Standard --name apgw_ip
+   #+END_SRC
+** Step 2: Create an Azure Application Gateway
+   The second step is to create an Azure Application Gateway, which will serve as the entry point for the Ingress Controller. You can do this via the Azure portal or using the Azure CLI.
+   #+BEGIN_SRC
+$ az network application-gateway create --name jaytest --resource-group MC_jp-presale-test_tidblog_eastus --sku Standard_v2 --priority 1000 --public-ip-address  jaytest
+   #+END_SRC
+   Ensure that the Application Gateway is in the same VNet as your AKS cluster or has appropriate routing to access the AKS subnet.
+** Step 3: Deploy an AKS Cluster with Application Gateway Ingress Controller
+   Next, you'll create an AKS cluster that integrates with your Application Gateway as an Ingress Controller.
+
+Using Azure CLI:
+  #+BEGIN_SRC
+az aks create \
+  --resource-group <your-resource-group> \
+  --name <your-aks-cluster-name> \
+  --node-count <number-of-nodes> \
+  --enable-managed-identity \
+  --enable-addons ingress-appgw \
+  --appgw-name <your-gateway-name> \
+  --generate-ssh-keys
+  #+END_SRC
+  This command will create an AKS cluster with the Application Gateway Ingress Controller enabled. The AGIC will automatically manage traffic routing from the Application Gateway to your Kubernetes services.
+** Step 4: Deploy Ingress Resources for Each Component
+   To expose the TiDB diagnostic API, Grafana, Kubernetes Dashboard, and Kibana through the Ingress Controller, you'll need to create Ingress resources for each component. Below are the steps and an example of how to set up each one.
+*** TiDB Diagnostic API
+    #+BEGIN_SRC
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dashboard
+  namespace: tidb-cluster
+spec:
+  ingressClassName: azure-application-gateway
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: tidblog001-tidb-dashboard-exposed
+            port:
+              number: 12333
+        path: /dashboard
+        pathType: Prefix
+    #+END_SRC
+*** Grafana
+    - TiDB Monitor
+      #+BEGIN_SRC
+apiVersion: pingcap.com/v1alpha1
+kind: TidbMonitor
+metadata:
+  name: tidblog
+spec:
+  replicas: 1
+  clusters:
+  - name: tidblog
+  prometheus:
+    baseImage: prom/prometheus
+    version: v2.27.1
+  grafana:
+    baseImage: grafana/grafana
+    version: 7.5.11
+    envs:
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"              # These two base path make the url rewrite. 
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"                                 #
+  initializer:
+    baseImage: pingcap/tidb-monitor-initializer
+    version: v8.1.0
+  reloader:
+    baseImage: pingcap/tidb-monitor-reloader
+    version: v1.0.1
+  prometheusReloader:
+    baseImage: quay.io/prometheus-operator/prometheus-config-reloader
+    version: v0.49.0
+  imagePullPolicy: IfNotPresent
+      #+END_SRC
+    - ingress
+      #+BEGIN_SRC
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  namespace: tidb-cluster
+spec:
+  ingressClassName: azure-application-gateway
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: tidblog-grafana
+            port:
+              number: 3000
+        path: /grafana
+        pathType: Prefix
+      #+END_SRC
+*** TiDB Diagnostic API
+    #+BEGIN_SRC
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: diag
+  namespace: tidb-admin
+  annotations:
+    appgw.ingress.kubernetes.io/backend-path-prefix: "/"
+spec:
+  ingressClassName: azure-application-gateway
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: diag
+            port:
+              number: 4917
+        path: /diag/*
+        pathType: Prefix
+    #+END_SRC
+    The health check probe has to be modified in the application gateway like '/diag/api/v2/status' to make it healthy.
+*** Kibana
+    - kibana
+      #+BEGIN_SRC
+apiVersion: kibana.k8s.elastic.co/v1
+kind: Kibana
+metadata:
+  name: quickstart
+spec:
+  podTemplate:                           # The readinessProbe needs to be rewirte
+    spec:                                # since the basepath has been changed.
+      containers:                        #
+      - name: kibana                     #
+        readinessProbe:                  #
+          httpGet:                       #
+            path: /kibana/login          #
+            port: 5601                   #
+          initialDelaySeconds: 10        #
+          periodSeconds: 5               #
+          timeoutSeconds: 5              #
+  config:                                # The base path and rewrite config is used to add basepath before reverse proxy
+    server.basePath: "/kibana"           #
+    server.rewriteBasePath: true         #
+  version: 8.15.0
+  count: 1
+  elasticsearchRef:
+    name: quickstart
+  http:
+    tls:
+      selfSignedCertificate:
+        disabled: true
+      #+END_SRC
+    - ingress
+      #+BEGIN_SRC
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kibana
+  namespace: default
+spec:
+  ingressClassName: azure-application-gateway
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: quickstart-kb-http
+            port:
+              number: 5601
+        path: /kibana
+        pathType: Prefix
+      #+END_SRC
+    - The health check in the application gateway needs to be add /kibana/login since the base path was added.
